@@ -2,6 +2,12 @@
 
 export { default as airQuality } from './airQuality.js';
 export { default as calculator } from './calculator.js';
+export { default as convertTimeZone } from './convertTimeZone.js';
 export { default as currentTime } from './currentTime.js';
 
 
+export { default as ipCountry } from './ipCountry.js';
+export { default as npmPackage } from './npmPackage.js';
+export { default as publicHolidays } from './publicHolidays.js';
+export { default as safeJoke } from './safeJoke.js';
+export { default as weather } from './weather.js';

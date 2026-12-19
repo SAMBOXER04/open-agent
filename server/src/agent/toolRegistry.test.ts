@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import { tool } from 'langchain';
 import { z } from 'zod';
+import * as registeredTools from '../tools/index.tools.js';
 import { tools, validateTools } from './toolRegistry.js';
 
 function fakeTool(name: string, description: string) {
@@ -13,6 +14,10 @@ function fakeTool(name: string, description: string) {
 describe('tool registry', () => {
   it('exports the three valid tools', () => {
     expect(tools.map(({ name }) => name).sort()).toEqual(['air_quality','calculator', 'current_time']);
+  it('includes the built-in tools and every additional tool exported by index.tools.ts', () => {
+    const names = tools.map(({ name }) => name);
+    expect(names).toEqual(expect.arrayContaining(['calculator', 'current_time','get_current_weather']));
+    expect(tools).toEqual(Object.values(registeredTools));
   });
 
   it('rejects invalid names, short descriptions, and duplicates', () => {
