@@ -11,8 +11,8 @@ function fakeTool(name: string, description: string) {
 }
 
 describe('tool registry', () => {
-  it('exports the two valid tools', () => {
-    expect(tools.map(({ name }) => name).sort()).toEqual(['calculator', 'current_time']);
+  it('exports the three valid tools', () => {
+    expect(tools.map(({ name }) => name).sort()).toEqual(['air_quality','calculator', 'current_time']);
   });
 
   it('rejects invalid names, short descriptions, and duplicates', () => {
