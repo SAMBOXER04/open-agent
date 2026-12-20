@@ -1,5 +1,12 @@
 
-import {afterEach,beforeEach,describe,expect,it,vi,} from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import airQualityTool from './airQuality.js';
 
@@ -76,6 +83,14 @@ describe('air quality tool', () => {
       expect(result).toContain(`US AQI ${aqi} (${category})`);
     },
   );
+
+  it('rejects whitespace-only place names without fetching', async () => {
+    await expect(
+      airQualityTool.invoke({ place: '   ' }),
+    ).rejects.toThrow('Place name is required.');
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
   it('throws an error when the place is not found', async () => {
     fetchMock.mockResolvedValueOnce(

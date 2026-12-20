@@ -1,5 +1,4 @@
-
-import { tool } from '@langchain/core/tools';
+import { tool } from 'langchain';
 import { z } from 'zod';
 
 interface GeocodingResponse {
@@ -30,12 +29,18 @@ function getAqiCategory(aqi: number): string {
 
 export default tool(
   async ({ place }) => {
+    const trimmedPlace = place.trim();
+
+    if (!trimmedPlace) {
+      throw new Error('Place name is required.');
+    }
+
     const geocodingUrl = new URL(
       'https://geocoding-api.open-meteo.com/v1/search',
     );
 
     geocodingUrl.search = new URLSearchParams({
-      name: place,
+      name: trimmedPlace,
       count: '1',
     }).toString();
 
@@ -59,7 +64,9 @@ export default tool(
     const city = geocodingData.results?.[0];
 
     if (!city) {
-      throw new Error(`Could not find a place called "${place}".`);
+      throw new Error(
+        `Could not find a place called "${trimmedPlace}".`,
+      );
     }
 
     const airQualityUrl = new URL(
