@@ -37,3 +37,15 @@ export async function renameChat(chatId: string, title: string): Promise<Chat> {
 export function streamMessage(content: string, conversationId?: string): Promise<Response> {
   return requestStream('/conversation', { method: 'POST', body: JSON.stringify({ content, conversationId }) });
 }
+
+/** Edits the latest user message and streams its replacement assistant reply. */
+export function streamEditMessage(
+  conversationId: string,
+  messageId: string,
+  content: string,
+): Promise<Response> {
+  return requestStream(`/conversation/${conversationId}/messages/${messageId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ content }),
+  });
+}

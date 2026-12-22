@@ -4,6 +4,7 @@ import { requireAuth } from '../middleware/auth.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import {
   conversationIdValidators,
+  editMessageValidators,
   renameConversationValidators,
   sendMessageValidators,
 } from '../validators/chat.validators.js';
@@ -14,9 +15,16 @@ export function createChatRouter(controller: ChatController): Router {
   // Inputs per route (anything not listed is ignored; the owner always comes from the access token):
   // POST /: body content, conversationId (optional). GET /: none.
   // PATCH /:conversationId: param conversationId, body title.
+  // PATCH /:conversationId/messages/:messageId: replacement message content.
   // GET /:conversationId and GET /:conversationId/messages: param conversationId.
   router.use(requireAuth);
   router.post('/', sendMessageValidators, validate, controller.sendMessage);
+  router.patch(
+    '/:conversationId/messages/:messageId',
+    editMessageValidators,
+    validate,
+    controller.editMessage,
+  );
   router.get('/', controller.list);
   router.patch('/:conversationId', renameConversationValidators, validate, controller.rename);
   router.get('/:conversationId/messages', conversationIdValidators, validate, controller.listMessages);

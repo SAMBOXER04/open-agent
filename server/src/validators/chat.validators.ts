@@ -16,3 +16,15 @@ export const renameConversationValidators = [
   param('conversationId').isMongoId().withMessage('Invalid conversation id'),
   body('title').isString().bail().trim().isLength({ min: 1, max: 80 }).withMessage('Title must be 1–80 characters'),
 ];
+
+/** Validates an edit-message request. */
+export const editMessageValidators = [
+  param('conversationId').isMongoId().withMessage('Invalid conversation id'),
+  param('messageId').isMongoId().withMessage('Invalid message id'),
+  body('content')
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 1, max: 4000 })
+    .withMessage('Message must be 1–4000 characters'),
+];
