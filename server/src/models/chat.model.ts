@@ -1,3 +1,4 @@
+
 import { Schema, model } from 'mongoose';
 import type { InferSchemaType, Types } from 'mongoose';
 
@@ -9,6 +10,7 @@ interface ChatFields {
   title: string;
   generationId?: string;
   generationExpiresAt?: Date;
+  disabledTools: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -19,6 +21,7 @@ const chatSchema = new Schema<ChatFields>(
     title: { type: String, default: DEFAULT_CHAT_TITLE, maxlength: 80 },
     generationId: { type: String, required: false },
     generationExpiresAt: { type: Date, required: false },
+    disabledTools: { type: [String], default: [] },
   },
   {
     timestamps: true,
