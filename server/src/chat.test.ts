@@ -860,4 +860,82 @@ describe('conversation API', () => {
     expect(response.body.error.code).toBe('GENERATION_IN_PROGRESS');
     expect((await MessageModel.findById(userMessage._id))?.content).toBe('Original question');
   });
+
+  it('allows only one of two simultaneous edits to acquire the generation lock', async () => {
+    let markGenerationStarted!: () => void;
+    const generationStarted = new Promise<void>((resolve) => {
+      markGenerationStarted = resolve;
+    });
+
+    let releaseGeneration!: () => void;
+    const generationGate = new Promise<void>((resolve) => {
+      releaseGeneration = resolve;
+    });
+
+    const replyModel = new ScriptedModel([new AIMessage('Replacement answer')]);
+    const originalGenerate = replyModel._generate.bind(replyModel);
+    const generationSpy = vi.spyOn(replyModel, '_generate').mockImplementation(
+      async (messages, options, runManager) => {
+        markGenerationStarted();
+        await generationGate;
+        return originalGenerate(messages, options, runManager);
+      },
+    );
+
+    const app = createApp({
+      buildAgent: () => buildAgent(replyModel),
+    });
+
+    const token = await register(app, 'edit-race@example.com');
+    const user = await UserModel.findOne({ email: 'edit-race@example.com' });
+
+    const chat = await ChatModel.create({
+      userId: user!._id,
+      title: 'Existing conversation',
+    });
+
+    const userMessage = await createMessage(
+      chat._id.toString(),
+      user!._id,
+      'user',
+      'Original question',
+      new Date('2025-01-01T10:00:00.000Z'),
+    );
+
+    // Start the first edit and wait until its model generation begins.
+    const firstResponsePromise = request(app)
+      .patch(`/api/conversation/${chat._id}/messages/${userMessage._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: 'First competing edit' })
+      .then((response) => response);
+
+    await generationStarted;
+
+    // The first request now holds the lock. The competing request must be rejected.
+    const secondResponse = await request(app)
+      .patch(`/api/conversation/${chat._id}/messages/${userMessage._id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ content: 'Second competing edit' });
+
+    releaseGeneration();
+
+    const firstResponse = await firstResponsePromise;
+    const messages = await MessageModel.find({ chatId: chat._id })
+      .sort({ createdAt: 1, _id: 1 });
+
+    expect(firstResponse.status).toBe(200);
+    expect(firstResponse.text).toContain('event: done');
+    expect(firstResponse.text).toContain('Replacement answer');
+
+    expect(secondResponse.status).toBe(409);
+    expect(secondResponse.body.error.code).toBe('GENERATION_IN_PROGRESS');
+
+    expect(generationSpy).toHaveBeenCalledTimes(1);
+
+    expect(messages.map((message) => [message.role, message.content])).toEqual([
+      ['user', 'First competing edit'],
+      ['assistant', 'Replacement answer'],
+    ]);
+  });
+
 });
