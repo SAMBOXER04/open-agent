@@ -25,10 +25,20 @@ const chatSchema = new Schema<ChatFields>(
   },
   {
     timestamps: true,
-    toJSON: {
+       toJSON: {
       transform: (_doc, record) => {
-        const { _id, __v, ...data } = record;
+        const {
+          _id,
+          __v,
+          generationId,
+          generationExpiresAt,
+          ...data
+        } = record;
+
         void __v;
+        void generationId;
+        void generationExpiresAt;
+
         return { ...data, id: _id.toString() };
       },
     },
