@@ -22,6 +22,11 @@ const TITLE_TIMEOUT_MS = 10_000;
 const GENERATION_LEASE_MS = 120_000;
 const GENERATION_RENEW_INTERVAL_MS = 30_000;
 
+/**
+ * Tracks conversations that currently have an active generation request.
+ * Shared by all ChatController instances in this Node.js process.
+ */
+
 function isOpen(res: Response): boolean {
   return !res.destroyed && !res.writableEnded;
 }
@@ -58,7 +63,10 @@ export class ChatController {
 
   /** Replaces the tool settings for a conversation owned by the caller. */
   updateTools: RequestHandler = async (req, res) => {
-    const { conversationId, disabledTools } = matchedData<{ conversationId: string; disabledTools: string[] }>(req);
+    const { conversationId, disabledTools } = matchedData<{
+      conversationId: string;
+      disabledTools: string[];
+    }>(req);
     const conversation = await this.chats.updateToolsForUser(conversationId, req.userId!, disabledTools);
     if (!conversation) throw new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found');
     sendSuccess(res, 200, 'Conversation tools updated', { conversation });
@@ -74,7 +82,11 @@ export class ChatController {
 
   /** Continues a conversation, or starts one, and streams the assistant reply. */
   sendMessage: RequestHandler = async (req, res) => {
-    const { content, conversationId, disabledTools: initialTools } = matchedData<{
+    const {
+      content,
+      conversationId,
+      disabledTools: initialTools,
+    } = matchedData<{
       content: string;
       conversationId?: string;
       disabledTools?: string[];
@@ -90,12 +102,12 @@ export class ChatController {
 
     // Build the agent before creating a chat so configuration errors leave no empty conversation.
     const agent = this.getAgent(disabledTools);
-    const chat = existing ?? await this.chats.create(userId, disabledTools);
-
+    const chat = existing ?? (await this.chats.create(userId, disabledTools));
     const chatId = chat._id.toString();
     const generationId = await this.acquireGenerationLock(chatId);
 
-    try {
+
+      try {
       await this.messages.create({ chatId, userId, role: 'user', content });
       await this.chats.touch(chatId);
 
@@ -198,7 +210,7 @@ export class ChatController {
     }
   }
 
-  /** Streams an assistant reply while renewing the conversation's generation lease. */
+ /** Streams an assistant reply while renewing the conversation's generation lease. */
   private async streamReply(
     res: Response,
     chat: NonNullable<Awaited<ReturnType<ChatDAO['findByIdForUser']>>>,
@@ -242,6 +254,7 @@ export class ChatController {
         'X-Accel-Buffering': 'no',
       });
       res.flushHeaders();
+
       res.on('close', onClose);
       stopPing = startSsePing(res);
 
@@ -319,6 +332,170 @@ export class ChatController {
       if (isOpen(res)) res.end();
     }
   }
+
+
+
+  /** Regenerates the latest assistant answer without creating another message. */
+  regenerate: RequestHandler = async (req, res) => {
+    const { conversationId } = matchedData<{ conversationId: string }>(req);
+    const userId = req.userId!;
+
+    const chat = await this.findOwned(conversationId, userId);
+    const generationId = await this.acquireGenerationLock(conversationId);
+    const abortController = new AbortController();
+
+    let lockLost = false;
+    let stopPing = () => {};
+
+    const heartbeat = setInterval(() => {
+      void this.chats
+        .renewGenerationLock(conversationId, generationId, GENERATION_LEASE_MS)
+        .then((renewed) => {
+          if (!renewed) {
+            lockLost = true;
+            abortController.abort();
+          }
+        })
+        .catch((error: unknown) => {
+          console.error('Failed to renew conversation generation lock.', error);
+          lockLost = true;
+          abortController.abort();
+        });
+    }, GENERATION_RENEW_INTERVAL_MS);
+
+    const onClose = () => {
+      if (!res.writableEnded) abortController.abort();
+    };
+
+    try {
+      const recentMessages = await this.messages.findRecentForChat(conversationId, 21);
+      const latestPair = recentMessages.slice(-2);
+
+      if (
+        latestPair.length !== 2 ||
+        latestPair[0].role !== 'user' ||
+        latestPair[1].role !== 'assistant'
+      ) {
+        throw new AppError(
+          400,
+          'INVALID_REGENERATION',
+          'Only the latest completed assistant answer can be regenerated',
+        );
+      }
+
+      const [userMessage, assistantMessage] = latestPair;
+      const agent = this.getAgent(chat.disabledTools);
+
+      const history = recentMessages.slice(0, -1).map((message) => ({
+        role: message.role,
+        content: message.content,
+      }));
+
+      res.status(200).set({
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.flushHeaders();
+
+      res.on('close', onClose);
+      stopPing = startSsePing(res);
+
+      try {
+        for await (const event of streamAgentReply(agent, history, abortController.signal)) {
+          if (lockLost || abortController.signal.aborted) break;
+
+          if (event.type === 'done') {
+            const renewed = await this.chats.renewGenerationLock(
+              conversationId,
+              generationId,
+              GENERATION_LEASE_MS,
+            );
+
+            if (!renewed) {
+              lockLost = true;
+              break;
+            }
+
+            const currentPair = await this.messages.findRecentForChat(conversationId, 2);
+
+            if (
+              currentPair.length !== 2 ||
+              currentPair[0]._id.toString() !== userMessage._id.toString() ||
+              currentPair[1]._id.toString() !== assistantMessage._id.toString()
+            ) {
+              writeSseEvent(res, {
+                type: 'error',
+                message: 'The conversation changed. Please try again.',
+              });
+              break;
+            }
+
+            const updatedMessage = await this.messages.updateAssistantForRegeneration({
+              messageId: assistantMessage._id.toString(),
+              chatId: conversationId,
+              userId,
+              content: event.text,
+              toolsUsed: event.toolsUsed,
+              usage: event.usage,
+            });
+
+            if (!updatedMessage) {
+              writeSseEvent(res, {
+                type: 'error',
+                message: 'The assistant answer could not be updated. Please try again.',
+              });
+              break;
+            }
+
+            try {
+              await this.chats.touch(conversationId);
+            } catch (error) {
+              console.error('Failed to update conversation activity.', error);
+            }
+
+            writeSseEvent(res, {
+              type: 'done',
+              messageId: updatedMessage._id.toString(),
+              text: event.text,
+              toolsUsed: event.toolsUsed,
+              ...(updatedMessage.usage ? { usage: updatedMessage.usage } : {}),
+            });
+            break;
+          }
+
+          writeSseEvent(res, event);
+        }
+
+        if (lockLost && isOpen(res)) {
+          writeSseEvent(res, {
+            type: 'error',
+            message: 'The response was interrupted. Please try again.',
+          });
+        }
+      } catch (error) {
+        if (!abortController.signal.aborted && isOpen(res)) {
+          console.error(error);
+          writeSseEvent(res, {
+            type: 'error',
+            message: "The assistant couldn't reply. Please try again.",
+          });
+        }
+      } finally {
+        stopPing();
+        res.off('close', onClose);
+
+        if (isOpen(res)) res.end();
+      }
+    } finally {
+      clearInterval(heartbeat);
+      stopPing();
+      res.off('close', onClose);
+      await this.releaseGenerationLock(conversationId, generationId);
+    }
+  };
+
 
   /** Finds the user's conversation; other users' conversations are reported as not found. */
   private async findOwned(conversationId: string, userId: string) {

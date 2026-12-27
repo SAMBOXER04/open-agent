@@ -22,6 +22,7 @@ type Props = {
   activeTools: ActiveTool[];
   onSuggestion: (text: string) => void;
   onEdit: (messageId: string, content: string) => void;
+  onRegenerate: (messageId: string) => void;
 };
 
 const suggestions = [
@@ -38,6 +39,7 @@ export function MessageList({
   activeTools,
   onSuggestion,
   onEdit,
+  onRegenerate,
 }: Props) {
   if (loading) {
     return (
@@ -53,7 +55,6 @@ export function MessageList({
       </div>
     );
   }
-
   const latestUserMessageId = [...messages]
     .reverse()
     .find((message) => message.role === 'user')?.id;
@@ -81,17 +82,32 @@ export function MessageList({
 
   return (
     <div className="mx-auto max-w-3xl space-y-10">
-      {messages.map((message) => message.role === 'user' ? (
-        <UserMessage
-          key={message.id}
-          message={message}
-          editable={message.id === latestUserMessageId}
-          busy={busy}
-          onEdit={onEdit}
-        />
-      ) : (
-        <AssistantMessage key={message.id} message={message} busy={busy} activeTools={activeTools} />
-      ))}
+      {messages.map((message, index) => {
+        const canRegenerate =
+          !busy &&
+          message.role === 'assistant' &&
+          index === messages.length - 1 &&
+          messages[index - 1]?.role === 'user';
+
+        return message.role === 'user' ? (
+          <UserMessage
+            key={message.id}
+            message={message}
+            editable={message.id === latestUserMessageId}
+            busy={busy}
+            onEdit={onEdit}
+          />
+        ) : (
+          <AssistantMessage
+            key={message.id}
+            message={message}
+            busy={busy}
+            activeTools={activeTools}
+            canRegenerate={canRegenerate}
+            onRegenerate={() => onRegenerate(message.id)}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -111,15 +127,20 @@ function UserMessage({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
 
-  function cancelEdit() {
+  function startEditing() {
+    setDraft(message.content);
+    setEditing(true);
+  }
+
+  function cancelEditing() {
     setDraft(message.content);
     setEditing(false);
   }
 
-  function saveEdit() {
+  function saveEditing() {
     const content = draft.trim();
-
-    if (!content || content === message.content.trim() || busy) {
+    if (!content || content === message.content) {
+      setEditing(false);
       return;
     }
 
@@ -127,69 +148,80 @@ function UserMessage({
     setEditing(false);
   }
 
-  if (editing) {
-    return (
-      <div className="ml-auto w-full max-w-[85%] space-y-3">
-        <textarea
-          aria-label="Edit message"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          disabled={busy}
-          rows={Math.min(8, Math.max(3, draft.split('\n').length))}
-          maxLength={4000}
-          className="w-full resize-y rounded-card border border-border bg-surface px-5 py-3.5 leading-7 text-primary outline-none transition-colors focus:border-accent disabled:opacity-60"
-        />
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={cancelEdit}
-            disabled={busy}
-            className="rounded-full px-4 py-2 text-sm text-muted transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={saveEdit}
-            disabled={busy || !draft.trim() || draft.trim() === message.content.trim()}
-            className="rounded-full bg-accent px-4 py-2 text-sm text-accent-text transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Save and resend
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="group ml-auto w-fit max-w-[85%]">
-      <article className="whitespace-pre-wrap rounded-card bg-accent px-5 py-3.5 leading-7 text-accent-text">
-        {message.content}
-      </article>
-      {editable && (
-        <div className="mt-1 flex justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              setDraft(message.content);
-              setEditing(true);
-            }}
-            disabled={busy}
-            aria-label="Edit latest message"
-            className="rounded-full px-3 py-1.5 text-xs text-muted opacity-0 transition-colors hover:bg-hover hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Edit
-          </button>
-        </div>
-      )}
-    </div>
+    <article className="flex justify-end">
+      <div className="max-w-[85%] min-w-0">
+        {editing ? (
+          <div className="w-full space-y-3">
+            <textarea
+              aria-label="Edit message"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              disabled={busy}
+              rows={Math.max(3, Math.min(10, draft.split('\n').length + 1))}
+              className="w-full resize-y rounded-card border border-border bg-surface p-4 text-sm leading-7 focus:outline-none focus:ring-2 focus:ring-accent"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={cancelEditing}
+                disabled={busy}
+                className="rounded-full px-4 py-2 text-sm hover:bg-hover disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveEditing}
+                disabled={busy || !draft.trim()}
+                className="rounded-full bg-accent px-4 py-2 text-sm text-white hover:opacity-90 disabled:opacity-50"
+              >
+                Save and resend
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="whitespace-pre-wrap break-words rounded-2xl bg-surface px-5 py-3 leading-7">
+              {message.content}
+            </div>
+            {editable && (
+              <div className="mt-1 flex justify-end">
+                <IconButton
+                  label="Edit latest message"
+                  onClick={startEditing}
+                  disabled={busy}
+                  className="size-9"
+                >
+                  <Icon name="edit" className="size-[18px]" />
+                </IconButton>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </article>
   );
 }
 
 
-function AssistantMessage({ message, busy, activeTools }: { message: Message; busy: boolean; activeTools: ActiveTool[] }) {
-  const pending = message.id === 'assistant-pending';
-  const tools = pending ? activeTools : (message.toolsUsed ?? []).map((name) => ({ name, status: 'finished' as const }));
+function AssistantMessage({
+  message,
+  busy,
+  activeTools,
+  canRegenerate,
+  onRegenerate,
+}: {
+  message: Message;
+  busy: boolean;
+  activeTools: ActiveTool[];
+  canRegenerate: boolean;
+  onRegenerate: () => void;
+}) {
+  const pending = message.id === 'assistant-pending' || message.id === 'assistant-regenerating';
+  const tools = pending
+    ? activeTools
+    : (message.toolsUsed ?? []).map((name) => ({ name, status: 'finished' as const }));
   const thinking = pending && busy && !message.content && !tools.some((tool) => tool.status === 'started');
 
   return (
@@ -215,6 +247,7 @@ function AssistantMessage({ message, busy, activeTools }: { message: Message; bu
           </ReactMarkdown>
         </div>
       )}
+
       {!pending && message.content && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <CopyButton text={message.content} />
@@ -224,6 +257,11 @@ function AssistantMessage({ message, busy, activeTools }: { message: Message; bu
               {message.usage.inputTokens} in · {message.usage.outputTokens} out
               {message.usage.isEstimated ? ' (est.)' : ''}
             </span>
+          )}
+          {canRegenerate && (
+            <IconButton label="Regenerate answer" onClick={onRegenerate} className="size-9">
+              <Icon name="refresh" className="size-[18px]" />
+            </IconButton>
           )}
         </div>
       )}
@@ -245,7 +283,11 @@ function CopyButton({ text }: { text: string }) {
   }
 
   return (
-    <IconButton label={copied ? 'Copied' : 'Copy message'} onClick={() => void copy()} className="-ml-2.5 size-9">
+    <IconButton
+      label={copied ? 'Copied' : 'Copy message'}
+      onClick={() => void copy()}
+      className="-ml-2.5 size-9"
+    >
       <Icon name={copied ? 'check' : 'copy'} className="size-[18px]" />
     </IconButton>
   );
@@ -276,9 +318,7 @@ function MarkdownCodeBlock({ children }: { children: ReactNode }) {
         <Icon name={copied ? 'check' : 'copy'} />
       </IconButton>
 
-      <pre ref={codeRef}>
-        {children}
-      </pre>
+      <pre ref={codeRef}>{children}</pre>
     </div>
   );
 }

@@ -25,6 +25,7 @@ function renderMessages(
   options: {
     busy?: boolean;
     onEdit?: (messageId: string, content: string) => void;
+    onRegenerate?: (messageId: string) => void;
   } = {},
 ) {
   return render(
@@ -34,6 +35,7 @@ function renderMessages(
       activeTools={[]}
       onSuggestion={vi.fn()}
       onEdit={options.onEdit ?? vi.fn()}
+      onRegenerate={options.onRegenerate ?? vi.fn()}
     />,
   );
 }

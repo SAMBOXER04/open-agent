@@ -44,6 +44,7 @@ function chatApp() {
   const controller = {
     sendMessage: spyHandler(),
     editMessage: spyHandler(),
+    regenerate: spyHandler(),
     list: spyHandler(),
     rename: spyHandler(),
     updateTools: spyHandler(),

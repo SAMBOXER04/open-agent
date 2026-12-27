@@ -32,6 +32,7 @@ export function createChatRouter(controller: ChatController): Router {
     controller.editMessage,
   );
 
+  router.post('/:conversationId/regenerate', conversationIdValidators, validate, controller.regenerate);
   router.get('/', controller.list);
 
   router.patch('/:conversationId', renameConversationValidators, validate, controller.rename);
