@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import type { Message } from '../api/chats.ts';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -56,12 +56,20 @@ export function MessageList({
       </div>
     );
   }
-  const latestUserMessageId = [...messages].reverse().find((message) => message.role === 'user')?.id;
+
+  const latestUserMessageId = [...messages]
+    .reverse()
+    .find((message) => message.role === 'user')?.id;
+
   if (messages.length === 0) {
     return (
       <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center py-12 text-center has-[details[open]]:justify-start">
-        <h1 className="font-display text-4xl leading-tight sm:text-5xl">What would you like to explore?</h1>
-        <p className="mt-4 text-muted">Ask a question, work through an idea, or get help with a task.</p>
+        <h1 className="font-display text-4xl leading-tight sm:text-5xl">
+          What would you like to explore?
+        </h1>
+        <p className="mt-4 text-muted">
+          Ask a question, work through an idea, or get help with a task.
+        </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           {suggestions.map((text) => (
             <button
@@ -89,25 +97,14 @@ export function MessageList({
           messages[index - 1]?.role === 'user';
 
         return message.role === 'user' ? (
-          <Fragment key={message.id}>
-            <UserMessage
-              key={message.id}
-              message={message}
-              editable={message.id === latestUserMessageId}
-              busy={busy}
-              onEdit={onEdit}
-            />
-
-            {!busy && isPersistedMessageId(message.id) && (
-              <IconButton
-                label="Branch from this message"
-                onClick={() => onBranch(message.id)}
-                className="ml-auto mt-1 size-9"
-              >
-                <Icon name="git-branch" />
-              </IconButton>
-            )}
-          </Fragment>
+          <UserMessage
+            key={message.id}
+            message={message}
+            editable={message.id === latestUserMessageId}
+            busy={busy}
+            onEdit={onEdit}
+            onBranch={onBranch}
+          />
         ) : (
           <AssistantMessage
             key={message.id}
@@ -129,11 +126,13 @@ function UserMessage({
   editable,
   busy,
   onEdit,
+  onBranch,
 }: {
   message: Message;
   editable: boolean;
   busy: boolean;
   onEdit: (messageId: string, content: string) => void;
+  onBranch: (messageId: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
@@ -150,6 +149,7 @@ function UserMessage({
 
   function saveEditing() {
     const content = draft.trim();
+
     if (!content || content === message.content) {
       setEditing(false);
       return;
@@ -185,7 +185,7 @@ function UserMessage({
                 type="button"
                 onClick={saveEditing}
                 disabled={busy || !draft.trim()}
-                className="rounded-full bg-accent px-4 py-2 text-sm text-white hover:opacity-90 disabled:opacity-50"
+                className="rounded-full bg-accent px-4 py-2 text-sm text-accent-text hover:opacity-90 disabled:opacity-50"
               >
                 Save and resend
               </button>
@@ -193,9 +193,10 @@ function UserMessage({
           </div>
         ) : (
           <>
-            <div className="whitespace-pre-wrap break-words rounded-2xl bg-surface px-5 py-3 leading-7">
+            <div className="whitespace-pre-wrap break-words rounded-2xl bg-accent px-5 py-3 leading-7 text-accent-text">
               {message.content}
             </div>
+
             {editable && (
               <div className="mt-1 flex justify-end">
                 <IconButton
@@ -209,6 +210,18 @@ function UserMessage({
               </div>
             )}
           </>
+        )}
+
+        {!editing && !busy && isPersistedMessageId(message.id) && (
+          <div className="mt-1 flex justify-end">
+            <IconButton
+              label="Branch from this message"
+              onClick={() => onBranch(message.id)}
+              className="size-9"
+            >
+              <Icon name="git-branch" />
+            </IconButton>
+          </div>
         )}
       </div>
     </article>
@@ -230,11 +243,22 @@ function AssistantMessage({
   onRegenerate: () => void;
   onBranch: (messageId: string) => void;
 }) {
-  const pending = message.id === 'assistant-pending' || message.id === 'assistant-regenerating';
+  const pending =
+    message.id === 'assistant-pending' ||
+    message.id === 'assistant-regenerating';
+
   const tools = pending
     ? activeTools
-    : (message.toolsUsed ?? []).map((name) => ({ name, status: 'finished' as const }));
-  const thinking = pending && busy && !message.content && !tools.some((tool) => tool.status === 'started');
+    : (message.toolsUsed ?? []).map((name) => ({
+        name,
+        status: 'finished' as const,
+      }));
+
+  const thinking =
+    pending &&
+    busy &&
+    !message.content &&
+    !tools.some((tool) => tool.status === 'started');
 
   return (
     <article>
@@ -246,12 +270,15 @@ function AssistantMessage({
           {thinking && <StatusChip active>Thinking…</StatusChip>}
         </div>
       )}
+
       {message.content && (
         <div className="markdown-content leading-8">
           <ReactMarkdown
             rehypePlugins={[rehypeHighlight]}
             components={{
-              pre: ({ children }) => <MarkdownCodeBlock>{children}</MarkdownCodeBlock>,
+              pre: ({ children }) => (
+                <MarkdownCodeBlock>{children}</MarkdownCodeBlock>
+              ),
               img: () => null,
             }}
           >
@@ -263,6 +290,7 @@ function AssistantMessage({
       {!pending && message.content && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <CopyButton text={message.content} />
+
           {!busy && isPersistedMessageId(message.id) && (
             <IconButton
               label="Branch from this message"
@@ -272,6 +300,7 @@ function AssistantMessage({
               <Icon name="git-branch" />
             </IconButton>
           )}
+
           {message.usage && (
             <span className="text-xs text-muted">
               {message.usage.isEstimated ? '~' : ''}
@@ -279,8 +308,13 @@ function AssistantMessage({
               {message.usage.isEstimated ? ' (est.)' : ''}
             </span>
           )}
+
           {canRegenerate && (
-            <IconButton label="Regenerate answer" onClick={onRegenerate} className="size-9">
+            <IconButton
+              label="Regenerate answer"
+              onClick={onRegenerate}
+              className="size-9"
+            >
               <Icon name="refresh" className="size-[18px]" />
             </IconButton>
           )}
