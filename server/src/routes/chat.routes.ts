@@ -8,6 +8,7 @@ import {
   conversationStyleValidators,
   conversationToolsValidators,
   editMessageValidators,
+  pinConversationValidators,
   renameConversationValidators,
   sendMessageValidators,
 } from '../validators/chat.validators.js';
@@ -17,11 +18,14 @@ export function createChatRouter(controller: ChatController): Router {
   const router = Router();
 
   // Inputs per route (anything not listed is ignored; the owner always comes from the access token):
-  // POST /: body content, conversationId (optional), disabledTools and style (optional for new chats). GET /: none.
+  // POST /: body content, conversationId (optional), disabledTools and style (optional for new chats).
+  // GET /: none.
   // PATCH /:conversationId: param conversationId, body title.
   // PATCH /:conversationId/messages/:messageId: replacement message content.
+  // PATCH /:conversationId/pin: param conversationId, body pinned.
   // PATCH /:conversationId/tools: param conversationId, body disabledTools.
   // PATCH /:conversationId/style: param conversationId, body style.
+  // POST /:conversationId/messages/:messageId/branch: param conversationId and messageId.
   // GET /:conversationId and GET /:conversationId/messages: param conversationId.
 
   router.use(requireAuth);
@@ -35,10 +39,28 @@ export function createChatRouter(controller: ChatController): Router {
     controller.editMessage,
   );
 
-  router.post('/:conversationId/regenerate', conversationIdValidators, validate, controller.regenerate);
+  router.post(
+    '/:conversationId/regenerate',
+    conversationIdValidators,
+    validate,
+    controller.regenerate,
+  );
+
   router.get('/', controller.list);
 
-  router.patch('/:conversationId', renameConversationValidators, validate, controller.rename);
+  router.patch(
+    '/:conversationId',
+    renameConversationValidators,
+    validate,
+    controller.rename,
+  );
+
+  router.patch(
+    '/:conversationId/pin',
+    pinConversationValidators,
+    validate,
+    controller.pin,
+  );
 
   router.patch(
     '/:conversationId/tools',
@@ -54,7 +76,12 @@ export function createChatRouter(controller: ChatController): Router {
     controller.updateStyle,
   );
 
-  router.get('/:conversationId/messages', conversationIdValidators, validate, controller.listMessages);
+  router.get(
+    '/:conversationId/messages',
+    conversationIdValidators,
+    validate,
+    controller.listMessages,
+  );
 
   router.post(
     '/:conversationId/messages/:messageId/branch',
@@ -63,7 +90,12 @@ export function createChatRouter(controller: ChatController): Router {
     controller.branchMessage,
   );
 
-  router.get('/:conversationId', conversationIdValidators, validate, controller.get);
+  router.get(
+    '/:conversationId',
+    conversationIdValidators,
+    validate,
+    controller.get,
+  );
 
   return router;
 }
