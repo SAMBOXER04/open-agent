@@ -67,7 +67,7 @@ export class ChatDAO {
     return ChatModel.findOneAndUpdate(
       { _id: chatId, title: currentTitle },
       { $set: { title: newTitle } },
-      { new: true, runValidators: true },
+      { new: true, runValidators: true, timestamps: false },
     ).exec();
   }
 
