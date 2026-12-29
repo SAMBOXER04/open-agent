@@ -1,19 +1,19 @@
-
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageList } from './MessageList.tsx';
 import type { Message } from '../api/chats.ts';
 
+
 const assistantMessage = (content: string): Message => ({
-  id: 'assistant-1',
+  id: '507f1f77bcf86cd799439011',
   role: 'assistant',
   content,
 });
 
 const userMessage = (
   content: string,
-  id = 'user-1',
+  id = '507f1f77bcf86cd799439012',
 ): Message => ({
   id,
   role: 'user',
@@ -25,6 +25,7 @@ function renderMessages(
   options: {
     busy?: boolean;
     onEdit?: (messageId: string, content: string) => void;
+    onBranch?: (messageId: string) => void;
     onRegenerate?: (messageId: string) => void;
   } = {},
 ) {
@@ -35,6 +36,7 @@ function renderMessages(
       activeTools={[]}
       onSuggestion={vi.fn()}
       onEdit={options.onEdit ?? vi.fn()}
+      onBranch={options.onBranch ?? vi.fn()}
       onRegenerate={options.onRegenerate ?? vi.fn()}
     />,
   );
@@ -85,7 +87,7 @@ describe('MessageList Markdown rendering', () => {
     expect(code?.querySelector('.hljs-keyword')).toBeInTheDocument();
   });
 
-  it('copies only the code from an individual code block', async () => {
+    it('copies only the code from an individual code block', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
 
@@ -193,10 +195,7 @@ describe('MessageList message editing', () => {
     const user = userEvent.setup();
     const onEdit = vi.fn();
 
-    renderMessages(
-      [userMessage('Original message', 'user-1')],
-      { onEdit },
-    );
+    renderMessages([userMessage('Original message', 'user-1')], { onEdit });
 
     await user.click(screen.getByRole('button', { name: /edit/i }));
 
@@ -215,10 +214,7 @@ describe('MessageList message editing', () => {
     const user = userEvent.setup();
     const onEdit = vi.fn();
 
-    renderMessages(
-      [userMessage('Original message', 'user-1')],
-      { onEdit },
-    );
+    renderMessages([userMessage('Original message', 'user-1')], { onEdit });
 
     await user.click(screen.getByRole('button', { name: /edit/i }));
 
@@ -242,5 +238,84 @@ describe('MessageList message editing', () => {
     expect(
       screen.getByRole('button', { name: /edit/i }),
     ).toBeDisabled();
+  });
+});
+
+describe('MessageList branching', () => {
+  it('branches from a user message', async () => {
+    const user = userEvent.setup();
+    const onBranch = vi.fn();
+
+    renderMessages([userMessage('Hello')], { onBranch });
+
+    await user.click(
+      screen.getByRole('button', { name: 'Branch from this message' }),
+    );
+
+    expect(onBranch).toHaveBeenCalledWith('507f1f77bcf86cd799439012');
+  });
+
+  it('branches from an assistant message', async () => {
+    const user = userEvent.setup();
+    const onBranch = vi.fn();
+
+    renderMessages([assistantMessage('Hello')], { onBranch });
+
+    await user.click(
+      screen.getByRole('button', { name: 'Branch from this message' }),
+    );
+
+    expect(onBranch).toHaveBeenCalledWith('507f1f77bcf86cd799439011');
+  });
+
+  it('hides branch buttons while a response is generating', () => {
+    renderMessages(
+      [userMessage('Hello'), assistantMessage('Response')],
+      { busy: true },
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Branch from this message' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('MessageList regeneration', () => {
+  it('shows regenerate for the latest assistant response', () => {
+    renderMessages([
+      userMessage('Hello'),
+      assistantMessage('Response'),
+    ]);
+
+    expect(
+      screen.getByRole('button', { name: 'Regenerate answer' }),
+    ).toBeInTheDocument();
+  });
+
+  it('calls onRegenerate with the latest assistant message ID', async () => {
+    const user = userEvent.setup();
+    const onRegenerate = vi.fn();
+
+    renderMessages(
+      [userMessage('Hello'), assistantMessage('Response')],
+      { onRegenerate },
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: 'Regenerate answer' }),
+    );
+
+    expect(onRegenerate).toHaveBeenCalledWith('507f1f77bcf86cd799439011');
+  });
+
+  it('does not show regenerate while a response is generating', () => {
+    renderMessages(
+      [userMessage('Hello'), assistantMessage('Response')],
+      { busy: true },
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'Regenerate answer' }),
+    ).not.toBeInTheDocument();
   });
 });

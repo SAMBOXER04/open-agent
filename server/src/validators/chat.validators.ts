@@ -1,4 +1,5 @@
 import { body, param } from 'express-validator';
+import { responseStyleNames } from '../agent/responseStyles.js';
 import { tools } from '../agent/toolRegistry.js';
 
 const toolNames = new Set(tools.map((tool) => tool.name));
@@ -15,6 +16,9 @@ const disabledToolsValidator = () => body('disabledTools')
   .bail()
   .custom(validDisabledTools)
   .withMessage('Disabled tools must contain unique registered tool names');
+
+const styleValidator = () => body('style').isString().bail().isIn(responseStyleNames)
+  .withMessage(`Style must be one of: ${responseStyleNames.join(', ')}`);
 
 /** Validates a conversation route identifier. */
 export const conversationIdValidators = [
@@ -36,9 +40,10 @@ export const sendMessageValidators = [
     .isMongoId()
     .withMessage('Invalid conversation id'),
   disabledToolsValidator().optional(),
+  styleValidator().optional(),
 ];
 
-/** Validates the conversation id and replacement title for a rename request. */
+/** validates the conversation id and replacement title for a rename request. */
 export const renameConversationValidators = [
   param('conversationId').isMongoId().withMessage('Invalid conversation id'),
   body('title')
@@ -61,8 +66,20 @@ export const editMessageValidators = [
     .withMessage('Message must be 1-4000 characters'),
 ];
 
+/** Validates the conversation and message identifiers for branching. */
+export const branchMessageValidators = [
+  param('conversationId').isMongoId().withMessage('Invalid conversation id'),
+  param('messageId').isMongoId().withMessage('Invalid message id'),
+];
+
 /** Validates the conversation id and its replacement disabled-tool list. */
 export const conversationToolsValidators = [
   param('conversationId').isMongoId().withMessage('Invalid conversation id'),
   disabledToolsValidator(),
+];
+
+/** Validates the conversation id and its replacement response style. */
+export const conversationStyleValidators = [
+  param('conversationId').isMongoId().withMessage('Invalid conversation id'),
+  styleValidator(),
 ];

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Message } from '../api/chats.ts';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -7,8 +7,7 @@ import { Skeleton } from './Skeleton.tsx';
 import { AvailableTools } from './AvailableTools.tsx';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
-import type { ReactNode } from 'react';
-
+import { MarkdownCodeBlock } from './MarkdownCodeBlock.tsx';
 
 type ActiveTool = {
   name: string;
@@ -22,6 +21,7 @@ type Props = {
   activeTools: ActiveTool[];
   onSuggestion: (text: string) => void;
   onEdit: (messageId: string, content: string) => void;
+  onBranch: (messageId: string) => void;
   onRegenerate: (messageId: string) => void;
 };
 
@@ -32,6 +32,10 @@ const suggestions = [
   'Explain a tricky idea in simple words',
 ];
 
+function isPersistedMessageId(id: string) {
+  return /^[a-f\d]{24}$/i.test(id);
+}
+
 export function MessageList({
   messages,
   loading = false,
@@ -39,15 +43,12 @@ export function MessageList({
   activeTools,
   onSuggestion,
   onEdit,
+  onBranch,
   onRegenerate,
 }: Props) {
   if (loading) {
     return (
-      <div
-        data-testid="message-placeholders"
-        aria-hidden="true"
-        className="mx-auto max-w-3xl space-y-10"
-      >
+      <div data-testid="message-placeholders" aria-hidden="true" className="mx-auto max-w-3xl space-y-10">
         <Skeleton className="ml-auto h-14 w-1/2 rounded-card" />
         <Skeleton className="h-24 w-full rounded-card" />
         <Skeleton className="ml-auto h-14 w-2/5 rounded-card" />
@@ -55,9 +56,7 @@ export function MessageList({
       </div>
     );
   }
-  const latestUserMessageId = [...messages]
-    .reverse()
-    .find((message) => message.role === 'user')?.id;
+  const latestUserMessageId = [...messages].reverse().find((message) => message.role === 'user')?.id;
   if (messages.length === 0) {
     return (
       <div className="mx-auto flex min-h-full max-w-2xl flex-col items-center justify-center py-12 text-center has-[details[open]]:justify-start">
@@ -90,13 +89,25 @@ export function MessageList({
           messages[index - 1]?.role === 'user';
 
         return message.role === 'user' ? (
-          <UserMessage
-            key={message.id}
-            message={message}
-            editable={message.id === latestUserMessageId}
-            busy={busy}
-            onEdit={onEdit}
-          />
+          <Fragment key={message.id}>
+            <UserMessage
+              key={message.id}
+              message={message}
+              editable={message.id === latestUserMessageId}
+              busy={busy}
+              onEdit={onEdit}
+            />
+
+            {!busy && isPersistedMessageId(message.id) && (
+              <IconButton
+                label="Branch from this message"
+                onClick={() => onBranch(message.id)}
+                className="ml-auto mt-1 size-9"
+              >
+                <Icon name="git-branch" />
+              </IconButton>
+            )}
+          </Fragment>
         ) : (
           <AssistantMessage
             key={message.id}
@@ -105,13 +116,13 @@ export function MessageList({
             activeTools={activeTools}
             canRegenerate={canRegenerate}
             onRegenerate={() => onRegenerate(message.id)}
+            onBranch={onBranch}
           />
         );
       })}
     </div>
   );
 }
-
 
 function UserMessage({
   message,
@@ -204,19 +215,20 @@ function UserMessage({
   );
 }
 
-
 function AssistantMessage({
   message,
   busy,
   activeTools,
   canRegenerate,
   onRegenerate,
+  onBranch,
 }: {
   message: Message;
   busy: boolean;
   activeTools: ActiveTool[];
   canRegenerate: boolean;
   onRegenerate: () => void;
+  onBranch: (messageId: string) => void;
 }) {
   const pending = message.id === 'assistant-pending' || message.id === 'assistant-regenerating';
   const tools = pending
@@ -251,6 +263,15 @@ function AssistantMessage({
       {!pending && message.content && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <CopyButton text={message.content} />
+          {!busy && isPersistedMessageId(message.id) && (
+            <IconButton
+              label="Branch from this message"
+              onClick={() => onBranch(message.id)}
+              className="mt-2 size-9"
+            >
+              <Icon name="git-branch" />
+            </IconButton>
+          )}
           {message.usage && (
             <span className="text-xs text-muted">
               {message.usage.isEstimated ? '~' : ''}
@@ -278,7 +299,7 @@ function CopyButton({ text }: { text: string }) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Clipboard access can be blocked by the browser; the button simply stays unchanged.
+      // Clipboard access may be blocked by the browser; the button simply stays unchanged.
     }
   }
 
@@ -290,35 +311,5 @@ function CopyButton({ text }: { text: string }) {
     >
       <Icon name={copied ? 'check' : 'copy'} className="size-[18px]" />
     </IconButton>
-  );
-}
-
-function MarkdownCodeBlock({ children }: { children: ReactNode }) {
-  const [copied, setCopied] = useState(false);
-  const codeRef = useRef<HTMLPreElement>(null);
-
-  async function copy() {
-    try {
-      const code = codeRef.current?.textContent ?? '';
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard access can be blocked by the browser.
-    }
-  }
-
-  return (
-    <div className="relative my-4">
-      <IconButton
-        label={copied ? 'Copied' : 'Copy code'}
-        onClick={() => void copy()}
-        className="absolute right-2 top-2 size-8"
-      >
-        <Icon name={copied ? 'check' : 'copy'} />
-      </IconButton>
-
-      <pre ref={codeRef}>{children}</pre>
-    </div>
   );
 }
