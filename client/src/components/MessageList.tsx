@@ -358,7 +358,7 @@ export function CopyButton({
       setStatus('error');
     }
   }
-}
+
   return (
     <div className="mt-2 flex items-center gap-2">
     <IconButton label={status === 'copied' ? 'Copied' : label} onClick={() => void copy()} disabled={disabled} className={className}>
