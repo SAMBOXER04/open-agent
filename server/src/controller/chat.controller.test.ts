@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { describe, expect, it, vi } from 'vitest';
 import type { buildAgent } from '../agent/agent.js';
+import type { SummaryAgent } from '../agent/summaryAgent.js';
 import type { TitleAgent } from '../agent/titleAgent.js';
 import type { ChatDAO } from '../DAO/chat.dao.js';
 import type { MessageDAO } from '../DAO/message.dao.js';
@@ -125,6 +126,7 @@ describe('ChatController sendMessage abort handling', () => {
     const controller = new ChatController(
       () => fakeAgent,
       () => titleAgent,
+      () => ({ invoke: vi.fn() }) as unknown as SummaryAgent,
       chats,
       messages,
     );
@@ -194,6 +196,7 @@ describe('ChatController sendMessage abort handling', () => {
     const controller = new ChatController(
       () => fakeAgent,
       () => titleAgent,
+      () => ({ invoke: vi.fn() }) as unknown as SummaryAgent,
       chats,
       messages,
     );
@@ -262,6 +265,7 @@ describe('ChatController sendMessage abort handling', () => {
     const controller = new ChatController(
       () => fakeAgent,
       () => titleAgent,
+      () => ({ invoke: vi.fn() }) as unknown as SummaryAgent,
       chats,
       messages,
     );
