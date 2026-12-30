@@ -10,6 +10,7 @@ import {
   editMessageValidators,
   pinConversationValidators,
   renameConversationValidators,
+  searchConversationValidators,
   sendMessageValidators,
 } from '../validators/chat.validators.js';
 
@@ -47,6 +48,12 @@ export function createChatRouter(controller: ChatController): Router {
   );
 
   router.get('/', controller.list);
+  router.get(
+    '/search',
+    searchConversationValidators,
+    validate,
+    controller.search,
+  );
 
   router.patch(
     '/:conversationId',
@@ -82,7 +89,6 @@ export function createChatRouter(controller: ChatController): Router {
     validate,
     controller.listMessages,
   );
-
   router.post(
     '/:conversationId/messages/:messageId/branch',
     branchMessageValidators,

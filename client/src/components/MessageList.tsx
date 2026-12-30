@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import type { Message } from '../api/chats.ts';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './IconButton.tsx';
@@ -93,18 +93,19 @@ export function MessageList({
         const canRegenerate =
           !busy &&
           message.role === 'assistant' &&
+          !message.stopped &&
           index === messages.length - 1 &&
           messages[index - 1]?.role === 'user';
 
         return message.role === 'user' ? (
-          <UserMessage
-            key={message.id}
-            message={message}
-            editable={message.id === latestUserMessageId}
-            busy={busy}
-            onEdit={onEdit}
-            onBranch={onBranch}
-          />
+        <UserMessage
+          key={message.id}
+          message={message}
+          editable={message.id === latestUserMessageId}
+          busy={busy}
+          onEdit={onEdit}
+          onBranch={onBranch}
+        />
         ) : (
           <AssistantMessage
             key={message.id}
@@ -276,10 +277,8 @@ function AssistantMessage({
           <ReactMarkdown
             rehypePlugins={[rehypeHighlight]}
             components={{
-              pre: ({ children }) => (
-                <MarkdownCodeBlock>{children}</MarkdownCodeBlock>
-              ),
-              img: () => null,
+            pre: ({ children }) => <MarkdownCodeBlock>{children}</MarkdownCodeBlock>,
+                          img: () => null,
             }}
           >
             {message.content}
@@ -290,8 +289,7 @@ function AssistantMessage({
       {!pending && message.content && (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <CopyButton text={message.content} />
-
-          {!busy && isPersistedMessageId(message.id) && (
+            {!busy && !message.stopped && isPersistedMessageId(message.id) && (
             <IconButton
               label="Branch from this message"
               onClick={() => onBranch(message.id)}
@@ -325,25 +323,44 @@ function AssistantMessage({
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+const resetTimer = useRef<number | undefined>(undefined);
 
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard access may be blocked by the browser; the button simply stays unchanged.
-    }
+useEffect(() => {
+  return () => window.clearTimeout(resetTimer.current);
+}, []);
+
+async function copy() {
+  window.clearTimeout(resetTimer.current);
+  setStatus('idle');
+
+  try {
+    await navigator.clipboard.writeText(text);
+
+    setStatus('copied');
+
+    resetTimer.current = window.setTimeout(() => {
+      setStatus('idle');
+    }, 2000);
+  } catch {
+    setStatus('error');
   }
-
+}
   return (
-    <IconButton
-      label={copied ? 'Copied' : 'Copy message'}
-      onClick={() => void copy()}
-      className="-ml-2.5 size-9"
-    >
-      <Icon name={copied ? 'check' : 'copy'} className="size-[18px]" />
-    </IconButton>
+    <div className="mt-2 flex items-center gap-2">
+      <IconButton
+        label={status === 'copied' ? 'Copied' : 'Copy message'}
+        onClick={() => void copy()}
+        className="-ml-2.5 size-9"
+      >
+        <Icon name={status === 'copied' ? 'check' : 'copy'} className="size-4.5" />
+      </IconButton>
+
+      {status === 'error' && (
+        <span role="alert" className="text-sm text-danger">
+          Could not copy. Please try again.
+        </span>
+      )}
+    </div>
   );
 }
