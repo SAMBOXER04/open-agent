@@ -91,7 +91,7 @@ export class ChatDAO {
           generationExpiresAt: new Date(now.getTime() + leaseMs),
         },
       },
-      { new: true },
+      { new: true, timestamps: false },
     ).exec();
   }
 
@@ -110,7 +110,7 @@ export class ChatDAO {
           generationExpiresAt: new Date(now.getTime() + leaseMs),
         },
       },
-      { new: true },
+      { new: true, timestamps: false },
     ).exec();
   }
 
@@ -119,6 +119,7 @@ export class ChatDAO {
     return ChatModel.updateOne(
       { _id: chatId, generationId },
       { $unset: { generationId: 1, generationExpiresAt: 1 } },
+      { timestamps: false },
     ).exec();
   }
 
