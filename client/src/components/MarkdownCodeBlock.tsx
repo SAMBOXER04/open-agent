@@ -1,3 +1,4 @@
+
 import { useRef, useState } from 'react';
 import { IconButton } from './IconButton.tsx';
 import { codeFilename } from '../utils/codeFilename.ts';
@@ -7,9 +8,11 @@ import type { ReactNode } from 'react';
 type Props = {
   children: ReactNode;
 };
+
 export function MarkdownCodeBlock({ children }: Props) {
   const [copied, setCopied] = useState(false);
   const codeRef = useRef<HTMLPreElement>(null);
+
   async function copy() {
     try {
       const code = codeRef.current?.textContent ?? '';
@@ -26,6 +29,7 @@ export function MarkdownCodeBlock({ children }: Props) {
     const code = codeElement?.textContent ?? '';
     const languageClass = codeElement?.className ?? '';
     const language = languageClass.match(/language-([^\s]+)/)?.[1];
+
     const blob = new Blob([code], {
       type: 'text/plain;charset=utf-8',
     });
@@ -43,16 +47,24 @@ export function MarkdownCodeBlock({ children }: Props) {
   return (
     <div className="my-5">
       <div className="mb-2 flex flex-wrap justify-end gap-2">
-        <IconButton label={copied ? 'Copied' : 'Copy code'} onClick={() => void copy()} className="size-8">
+        <IconButton
+          label={copied ? 'Copied' : 'Copy code'}
+          onClick={() => void copy()}
+          className="size-8"
+        >
           <Icon name={copied ? 'check' : 'copy'} />
         </IconButton>
 
-        <IconButton label="Download code" onClick={download} className="size-8">
+        <IconButton
+          label="Download code"
+          onClick={download}
+          className="size-8"
+        >
           <Icon name="download" />
         </IconButton>
       </div>
 
-      <pre ref={codeRef}>{children}</pre>
+      <pre ref={codeRef} dir="ltr">{children}</pre>
     </div>
   );
 }
